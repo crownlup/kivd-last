@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <title>Peta Infrastruktur BRT vs Non-BRT Transjakarta DKI Jakarta</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+        <link rel="stylesheet" href="./resources/ol.css">
+        <link rel="stylesheet" href="./resources/ol-layerswitcher.css">
+        <link rel="stylesheet" href="./resources/qgis2web.css">
+    </head>
+    <body>
+        <header class="transit-header">
+            <div class="brand-block">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                        <path d="M4 17L10 7L15 14L20 6" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="10" cy="7" r="2.3" fill="#F59E0B" stroke="#FFFFFF" stroke-width="1.2"/>
+                        <circle cx="15" cy="14" r="2" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.2"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <h1>Peta Infrastruktur BRT vs Non-BRT Transjakarta DKI Jakarta</h1>
+                    <p class="brand-subtitle">Analisis K1-12, Rute Non-BRT &amp; Transjabodetabek &middot; DKI Jakarta &amp; Sekitarnya</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <div class="corridor-picker" id="corridor-picker">
+                    <span class="filter-label">Koridor</span>
+                    <button id="corridor-trigger" class="corridor-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="corridor-menu">
+                        <span id="corridor-badge" class="corridor-chip corridor-badge-all">ALL</span>
+                        <span id="corridor-trigger-text" class="corridor-trigger-text">Semua (1-12)</span>
+                        <svg class="corridor-chevron" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>
+                    </button>
+                    <div id="corridor-menu" class="corridor-menu" hidden>
+                        <div class="corridor-menu-head">
+                            <span>Pilih Koridor BRT</span>
+                            <span class="corridor-menu-sub">Headway GTFS</span>
+                        </div>
+                        <ul id="corridor-list" class="corridor-list" role="listbox" aria-label="Daftar Koridor Transjakarta"></ul>
+                    </div>
+                </div>
+                <span id="filter-count" class="count-pill" aria-live="polite">231 halte BRT &middot; 79 rute non-BRT</span>
+                <button id="filter-reset" class="btn-ghost" type="button" hidden>Reset</button>
+                <button id="toggle-abstract" class="btn-info" type="button" aria-expanded="true" aria-controls="abstract-panel">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                    <span>Tentang Peta</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="map-stage">
+            <div id="map">
+                <div id="popup" class="ol-popup">
+                    <a href="#" id="popup-closer" class="ol-popup-closer" aria-label="Tutup popup"></a>
+                    <div id="popup-content"></div>
+                </div>
+            </div>
+
+            <aside id="abstract-panel" class="abstract-panel" aria-label="Abstrak dan sumber data peta">
+                <div class="abstract-head">
+                    <strong>Abstrak Peta</strong>
+                    <button id="close-abstract" class="abstract-close" type="button" aria-label="Tutup panel abstrak">&times;</button>
+                </div>
+                <p class="abstract-body">
+                    WebGIS ini memetakan ketimpangan infrastruktur jalur khusus BRT (Koridor 1-12, 231 halte) terhadap layanan pengumpan Non-BRT &amp; Transjabodetabek (79 rute, 2.945 bus stop, termasuk D21 &amp; 4B hingga UI Depok) antar 42 kecamatan di DKI Jakarta. Enam kecamatan pinggiran tercatat memiliki 0 halte BRT dan bertumpu penuh pada bus Non-BRT berlalu lintas campuran.
+                </p>
+                <div class="abstract-meta">
+                    <div><span>Isu Spasial:</span> Kesenjangan infrastruktur BRT jalur khusus vs ketergantungan Non-BRT.</div>
+                    <div><span>Analisis:</span> Overlay titik-poligon kecamatan, buffer 500 m halte BRT, &amp; simulasi headway GTFS.</div>
+                    <div><span>Sumber:</span> Jakarta Satu REST (Jaklingko Rute_TJ &amp; Perhentian_TJ), Pemprov DKI, GTFS Transjakarta.</div>
+                </div>
+            </aside>
+
+            <div id="sim-bar" class="sim-bar" role="region" aria-label="Kontrol Simulasi Armada dan Buffer">
+                <span class="sim-title">Simulasi GTFS</span>
+                <span id="sim-active-count" class="sim-count">0 bus</span>
+                <button id="sim-toggle" class="sim-btn is-playing" type="button" aria-pressed="true">Jeda</button>
+                <span class="sim-divider" aria-hidden="true"></span>
+                <button id="buffer-toggle" class="sim-btn buffer-btn" type="button" aria-pressed="false" title="Tampilkan atau sembunyikan buffer radius jalan kaki 500 m dari halte BRT">Buffer 500 m</button>
+            </div>
+        </main>
+
+        <script src="./resources/functions.js"></script>
+        <script src="./resources/ol.js"></script>
+        <script src="./resources/ol-layerswitcher.js"></script>
+        <script src="./resources/ol-search-layer.js"></script>
+        <script src="./layers/BatasAdministrasiKecamatan_1.js"></script>
+        <script src="./layers/JalurTransjakarta_2.js"></script>
+        <script src="./layers/HalteTransjakarta_3.js"></script>
+        <script src="./layers/JalurNonBRT_4.js"></script>
+        <script src="./layers/BusStopNonBRT_5.js"></script>
+        <script src="./styles/BatasAdministrasiKecamatan_1_style.js"></script>
+        <script src="./styles/JalurTransjakarta_2_style.js"></script>
+        <script src="./styles/HalteTransjakarta_3_style.js"></script>
+        <script src="./layers/layers.js"></script>
+        <script src="./resources/Autolinker.min.js"></script>
+        <script src="./resources/qgis2web.js"></script>
+        <script>
+        (function() {
+            var fullExtent = [11874877.108158, -704936.872132, 11913976.579900, -679858.673338];
+            var corridorPicker = document.getElementById('corridor-picker');
+            var corridorTrigger = document.getElementById('corridor-trigger');
+            var corridorBadge = document.getElementById('corridor-badge');
+            var corridorTriggerText = document.getElementById('corridor-trigger-text');
+            var corridorMenu = document.getElementById('corridor-menu');
+            var corridorList = document.getElementById('corridor-list');
+            var currentCorridor = 'all';
+            var filterCount = document.getElementById('filter-count');
+            var resetBtn = document.getElementById('filter-reset');
+            var abstractPanel = document.getElementById('abstract-panel');
+            var toggleAbstractBtn = document.getElementById('toggle-abstract');
+            var closeAbstractBtn = document.getElementById('close-abstract');
+
+            var CORRIDOR_OPTIONS = [
+                { id: 'all', label: 'Semua (1-12)', route: 'Semua (BRT + Non-BRT)', meta: '91 rute' },
+                { id: 'nonbrt', label: 'Non-BRT', route: 'Non-BRT & Transjabodetabek', meta: '79 rute' },
+                { id: '1', label: 'Koridor 1', route: 'Blok M - Kota' },
+                { id: '2', label: 'Koridor 2', route: 'Pulo Gadung - Harmoni' },
+                { id: '3', label: 'Koridor 3', route: 'Kalideres - Pasar Baru' },
+                { id: '4', label: 'Koridor 4', route: 'Pulo Gadung - Dukuh Atas' },
+                { id: '5', label: 'Koridor 5', route: 'Kp. Melayu - Ancol' },
+                { id: '6', label: 'Koridor 6', route: 'Ragunan - Dukuh Atas' },
+                { id: '7', label: 'Koridor 7', route: 'Kp. Rambutan - Kp. Melayu' },
+                { id: '8', label: 'Koridor 8', route: 'Lebak Bulus - Harmoni' },
+                { id: '9', label: 'Koridor 9', route: 'Pinang Ranti - Pluit' },
+                { id: '10', label: 'Koridor 10', route: 'Tg. Priok - PGC 2' },
+                { id: '11', label: 'Koridor 11', route: 'Kp. Melayu - Pulo Gebang' },
+                { id: '12', label: 'Koridor 12', route: 'Penjaringan - Tg. Priok' }
+            ];
+
+            function setTriggerState(corridor) {
+                var opt = CORRIDOR_OPTIONS.find(function(o) { return o.id === corridor; }) || CORRIDOR_OPTIONS[0];
+                if (corridor === 'all') {
+                    corridorBadge.textContent = 'ALL';
+                    corridorBadge.className = 'corridor-chip corridor-badge-all';
+                    corridorBadge.style.backgroundColor = '';
+                    corridorBadge.style.color = '';
+                    corridorTriggerText.textContent = 'Semua (1-12)';
+                } else if (corridor === 'nonbrt') {
+                    corridorBadge.textContent = 'NB';
+                    corridorBadge.className = 'corridor-chip nonbrt-chip';
+                    corridorBadge.style.backgroundColor = '';
+                    corridorBadge.style.color = '';
+                    corridorTriggerText.textContent = 'Non-BRT & Transjabodetabek';
+                } else {
+                    var c = getCorridorChipColors(corridor);
+                    corridorBadge.textContent = 'K' + corridor;
+                    corridorBadge.className = 'corridor-chip';
+                    corridorBadge.style.backgroundColor = c.bg;
+                    corridorBadge.style.color = c.fg;
+                    corridorTriggerText.textContent = opt.route;
+                }
+                var items = corridorList.querySelectorAll('.corridor-option');
+                items.forEach(function(li) {
+                    var active = li.getAttribute('data-value') === corridor;
+                    li.classList.toggle('is-selected', active);
+                    li.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+            }
+
+            function closeCorridorMenu() {
+                corridorMenu.hidden = true;
+                corridorTrigger.setAttribute('aria-expanded', 'false');
+            }
+
+            function buildCorridorMenu() {
+                CORRIDOR_OPTIONS.forEach(function(opt) {
+                    var li = document.createElement('li');
+                    li.className = 'corridor-option' + (opt.id === 'all' ? ' is-selected' : '');
+                    li.setAttribute('role', 'option');
+                    li.setAttribute('data-value', opt.id);
+                    li.setAttribute('aria-selected', opt.id === 'all' ? 'true' : 'false');
+                    li.tabIndex = -1;
+
+                    var badge = document.createElement('span');
+                    if (opt.id === 'all') {
+                        badge.className = 'corridor-chip corridor-badge-all';
+                        badge.textContent = 'ALL';
+                    } else if (opt.id === 'nonbrt') {
+                        badge.className = 'corridor-chip nonbrt-chip';
+                        badge.textContent = 'NB';
+                    } else {
+                        var c = getCorridorChipColors(opt.id);
+                        badge.className = 'corridor-chip';
+                        badge.textContent = 'K' + opt.id;
+                        badge.style.backgroundColor = c.bg;
+                        badge.style.color = c.fg;
+                    }
+
+                    var title = document.createElement('span');
+                    title.className = 'corridor-option-route';
+                    title.textContent = opt.route;
+
+                    var hw = document.createElement('span');
+                    hw.className = 'corridor-option-meta';
+                    hw.textContent = (opt.id === 'all' || opt.id === 'nonbrt')
+                        ? opt.meta
+                        : ((TJ_GTFS_HEADWAY[opt.id] ? TJ_GTFS_HEADWAY[opt.id].label.replace(' menit', ' mnt') : ''));
+
+                    li.appendChild(badge);
+                    li.appendChild(title);
+                    li.appendChild(hw);
+
+                    li.addEventListener('click', function() {
+                        closeCorridorMenu();
+                        if (currentCorridor !== opt.id) {
+                            currentCorridor = opt.id;
+                            setTriggerState(opt.id);
+                            applyCorridorFilter(opt.id);
+                        }
+                    });
+                    corridorList.appendChild(li);
+                });
+            }
+
+            buildCorridorMenu();
+
+            corridorTrigger.addEventListener('click', function(e) {
+                e.stopPropagation();
+                var open = corridorMenu.hidden;
+                corridorMenu.hidden = !open;
+                corridorTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+
+            document.addEventListener('click', function(e) {
+                if (!corridorPicker.contains(e.target)) closeCorridorMenu();
+            });
+
+            corridorPicker.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    closeCorridorMenu();
+                    corridorTrigger.focus();
+                } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !corridorMenu.hidden) {
+                    e.preventDefault();
+                    var idx = CORRIDOR_OPTIONS.findIndex(function(o) { return o.id === currentCorridor; });
+                    var next = e.key === 'ArrowDown'
+                        ? (idx + 1) % CORRIDOR_OPTIONS.length
+                        : (idx - 1 + CORRIDOR_OPTIONS.length) % CORRIDOR_OPTIONS.length;
+                    currentCorridor = CORRIDOR_OPTIONS[next].id;
+                    setTriggerState(currentCorridor);
+                    applyCorridorFilter(currentCorridor);
+                }
+            });
+
+            function matchesCorridor(rawValue, target) {
+                if (!rawValue) return false;
+                var parts = String(rawValue).split(',');
+                for (var i = 0; i < parts.length; i++) {
+                    if (parts[i].trim() === target) return true;
+                }
+                return false;
+            }
+
+            function applyCorridorFilter(corridor, skipFit) {
+                var routeCount = 0;
+                var stopCount = 0;
+                var nonBrtRouteCount = 0;
+                var nonBrtStopCount = 0;
+                var extent = ol.extent.createEmpty();
+                var isAll = corridor === 'all';
+                var isNonBrtOnly = corridor === 'nonbrt';
+
+                jsonSource_JalurTransjakarta_2.getFeatures().forEach(function(f) {
+                    var visible = isAll || (!isNonBrtOnly && matchesCorridor(f.get('corridor'), corridor));
+                    f.set('hiddenByFilter', !visible);
+                    if (visible) {
+                        routeCount++;
+                        if (!isAll) ol.extent.extend(extent, f.getGeometry().getExtent());
+                    }
+                });
+
+                jsonSource_HalteTransjakarta_3.getFeatures().forEach(function(f) {
+                    var visible = isAll || (!isNonBrtOnly && matchesCorridor(f.get('koridor'), corridor));
+                    f.set('hiddenByFilter', !visible);
+                    if (visible) {
+                        stopCount++;
+                        if (!isAll) ol.extent.extend(extent, f.getGeometry().getExtent());
+                    }
+                });
+
+                if (typeof jsonSource_JalurNonBRT_4 !== 'undefined') {
+                    var showNonBrt = isAll || isNonBrtOnly;
+                    jsonSource_JalurNonBRT_4.getFeatures().forEach(function(f) {
+                        f.set('hiddenByFilter', !showNonBrt);
+                        if (showNonBrt) {
+                            nonBrtRouteCount++;
+                            if (isNonBrtOnly) ol.extent.extend(extent, f.getGeometry().getExtent());
+                        }
+                    });
+                    jsonSource_JalurNonBRT_4.changed();
+                }
+
+                if (typeof jsonSource_BusStopNonBRT_5 !== 'undefined') {
+                    var showNonBrtStops = isAll || isNonBrtOnly;
+                    jsonSource_BusStopNonBRT_5.getFeatures().forEach(function(f) {
+                        f.set('hiddenByFilter', !showNonBrtStops);
+                        if (showNonBrtStops) nonBrtStopCount++;
+                    });
+                    jsonSource_BusStopNonBRT_5.changed();
+                }
+
+                if (typeof jsonSource_BufferJangkauan_5 !== 'undefined') {
+                    jsonSource_BufferJangkauan_5.getFeatures().forEach(function(f) {
+                        var visible = isAll || (!isNonBrtOnly && matchesCorridor(f.get('koridor'), corridor));
+                        f.set('hiddenByFilter', !visible);
+                    });
+                    jsonSource_BufferJangkauan_5.changed();
+                }
+
+                if (typeof window.filterSimulatedBuses === 'function') {
+                    window.filterSimulatedBuses(corridor);
+                }
+
+                jsonSource_JalurTransjakarta_2.changed();
+                jsonSource_HalteTransjakarta_3.changed();
+                if (typeof lyr_JalurTransjakarta_2 !== 'undefined') lyr_JalurTransjakarta_2.changed();
+                if (typeof lyr_HalteTransjakarta_3 !== 'undefined') lyr_HalteTransjakarta_3.changed();
+                if (isAll) {
+                    filterCount.textContent = stopCount + ' halte BRT \u00B7 ' + nonBrtRouteCount + ' rute non-BRT';
+                } else if (isNonBrtOnly) {
+                    filterCount.textContent = nonBrtStopCount + ' bus stop \u00B7 ' + nonBrtRouteCount + ' rute non-BRT';
+                } else {
+                    filterCount.textContent = stopCount + ' halte BRT \u00B7 ' + routeCount + ' rute';
+                }
+                resetBtn.hidden = isAll;
+                if (typeof overlayPopup !== 'undefined' && typeof container !== 'undefined') {
+                    overlayPopup.setPosition(undefined);
+                    container.style.display = 'none';
+                }
+
+                if (!skipFit) {
+                    if (isAll) {
+                        map.getView().fit(fullExtent, { size: map.getSize(), duration: 400 });
+                    } else if (!ol.extent.isEmpty(extent)) {
+                        map.getView().fit(extent, { size: map.getSize(), padding: [48, 48, 48, 48], duration: 400, maxZoom: isNonBrtOnly ? 12 : 14 });
+                    }
+                }
+            }
+
+            window.resetCorridorFilter = function(skipFit) {
+                if (currentCorridor !== 'all') {
+                    currentCorridor = 'all';
+                    setTriggerState('all');
+                    applyCorridorFilter('all', skipFit);
+                }
+            };
+
+            resetBtn.addEventListener('click', function() {
+                window.resetCorridorFilter(false);
+            });
+
+            function setAbstractOpen(open) {
+                abstractPanel.hidden = !open;
+                toggleAbstractBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+
+            toggleAbstractBtn.addEventListener('click', function() {
+                setAbstractOpen(abstractPanel.hidden);
+            });
+
+            closeAbstractBtn.addEventListener('click', function() {
+                setAbstractOpen(false);
+            });
+
+            // Headway-based bus simulation (GTFS Static schedules, fixed 5x speed)
+            var simMinutes = 0;
+            var simMultiplier = 5;
+            var simPlaying = true;
+            var simToggleBtn = document.getElementById('sim-toggle');
+            var simCountEl = document.getElementById('sim-active-count');
+            var simBuses = [];
+
+            function longestLineString(geom) {
+                if (!geom) return null;
+                if (geom.getType() === 'LineString') return geom;
+                var lines = geom.getLineStrings();
+                var best = lines[0];
+                for (var i = 1; i < lines.length; i++) {
+                    if (lines[i].getLength() > best.getLength()) best = lines[i];
+                }
+                return best;
+            }
+
+            function countStopsForCorridor(corridor) {
+                var n = 0;
+                jsonSource_HalteTransjakarta_3.getFeatures().forEach(function(h) {
+                    if (matchesCorridor(h.get('koridor'), corridor)) n++;
+                });
+                return Math.max(10, n);
+            }
+
+            function formatSpeedLabel(stepMin) {
+                return stepMin + ' menit/halte (' + simMultiplier + 'x)';
+            }
+
+            function initSimBuses() {
+                var idxByCorridor = {};
+                var dirByCorridor = {};
+                jsonSource_JalurTransjakarta_2.getFeatures().forEach(function(routeFeat) {
+                    var line = longestLineString(routeFeat.getGeometry());
+                    if (!line) return;
+                    var corridor = String(routeFeat.get('corridor') || '').trim();
+                    var routeName = String(routeFeat.get('route') || '');
+                    var hw = TJ_GTFS_HEADWAY[corridor] || { min: 6, label: '6 menit' };
+                    var stepMin = Math.min(Math.max(hw.min, 4), 10);
+                    var stopCount = countStopsForCorridor(corridor);
+                    var tripMin = (stopCount - 1) * stepMin;
+                    var totalForCorridor = hw.min <= 6 ? 5 : (hw.min <= 10 ? 4 : 3);
+                    var dirIndex = dirByCorridor[corridor] || 0;
+                    dirByCorridor[corridor] = dirIndex + 1;
+                    var count = dirIndex === 0 ? Math.ceil(totalForCorridor / 2) : Math.floor(totalForCorridor / 2);
+
+                    for (var i = 0; i < count; i++) {
+                        idxByCorridor[corridor] = (idxByCorridor[corridor] || 0) + 1;
+                        var num = idxByCorridor[corridor];
+                        var code = 'TJ-K' + corridor + '-' + (num < 10 ? '0' + num : num);
+                        var phase0 = i / count;
+                        var feat = new ol.Feature({
+                            geometry: new ol.geom.Point(line.getCoordinateAt(phase0)),
+                            bus_code: code,
+                            service_type: 'BRT',
+                            corridor: corridor,
+                            route: routeName,
+                            headway_gtfs: hw.label,
+                            tarif_gtfs: TJ_GTFS_FARE,
+                            sim_speed: formatSpeedLabel(stepMin),
+                            status: 'Simulasi interval antar-halte berbasis headway GTFS'
+                        });
+                        jsonSource_SimulasiArmada_4.addFeature(feat);
+                        simBuses.push({ feat: feat, line: line, phase0: phase0, tripMin: tripMin, stepMin: stepMin, corridor: corridor, serviceType: 'BRT' });
+                    }
+                });
+
+                if (typeof jsonSource_JalurNonBRT_4 !== 'undefined') {
+                    var nonBrtIdx = 0;
+                    jsonSource_JalurNonBRT_4.getFeatures().forEach(function(routeFeat) {
+                        var line = longestLineString(routeFeat.getGeometry());
+                        if (!line) return;
+                        var kod = String(routeFeat.get('kodrute') || '').trim();
+                        var routeName = String(routeFeat.get('nmrute') || '');
+                        var tp = String(routeFeat.get('tprute') || '');
+                        var svc = tp.indexOf('Transjabodetabek') !== -1 ? 'Transjabodetabek' : 'Non-BRT';
+                        var hwMin = Math.min(Math.max(Number(routeFeat.get('headway_min') || 15), 5), 25);
+                        var hwLabel = String(routeFeat.get('headway_gtfs') || (hwMin + ' menit'));
+                        var tarif = String(routeFeat.get('tarif_gtfs') || 'Rp3.500 (Non-BRT)');
+                        var km = Number(routeFeat.get('km') || 15);
+                        var estStops = Math.max(12, Math.round(km * 1.4));
+                        var tripMin = Math.max(25, (estStops - 1) * hwMin);
+                        var phase0 = (nonBrtIdx * 0.6180339) % 1;
+                        nonBrtIdx++;
+                        var feat = new ol.Feature({
+                            geometry: new ol.geom.Point(line.getCoordinateAt(phase0)),
+                            bus_code: 'TJ-' + kod + '-01',
+                            service_type: svc,
+                            corridor: kod,
+                            route: routeName,
+                            headway_gtfs: hwLabel,
+                            tarif_gtfs: tarif,
+                            sim_speed: formatSpeedLabel(hwMin),
+                            status: 'Simulasi rute pengumpan berbasis headway GTFS'
+                        });
+                        jsonSource_SimulasiArmada_4.addFeature(feat);
+                        simBuses.push({ feat: feat, line: line, phase0: phase0, tripMin: tripMin, stepMin: hwMin, corridor: kod, serviceType: svc });
+                    });
+                }
+                simCountEl.textContent = simBuses.length + ' bus';
+            }
+
+            window.filterSimulatedBuses = function(corridor) {
+                var isAll = corridor === 'all';
+                var isNonBrtOnly = corridor === 'nonbrt';
+                var active = 0;
+                for (var i = 0; i < simBuses.length; i++) {
+                    var b = simBuses[i];
+                    var visible = isAll || (isNonBrtOnly ? b.serviceType !== 'BRT' : (b.serviceType === 'BRT' && b.corridor === corridor));
+                    b.feat.set('hiddenByFilter', !visible);
+                    if (visible) active++;
+                }
+                jsonSource_SimulasiArmada_4.changed();
+                simCountEl.textContent = active + ' bus';
+            };
+
+            initSimBuses();
+
+            setInterval(function() {
+                if (!simPlaying || !lyr_SimulasiArmada_4.getVisible()) return;
+                simMinutes += (0.5 / 60) * simMultiplier;
+                for (var i = 0; i < simBuses.length; i++) {
+                    var b = simBuses[i];
+                    if (b.feat.get('hiddenByFilter')) continue;
+                    var frac = (b.phase0 + (simMinutes / b.tripMin)) % 1;
+                    b.feat.getGeometry().setCoordinates(b.line.getCoordinateAt(frac));
+                }
+            }, 500);
+
+            simToggleBtn.addEventListener('click', function() {
+                simPlaying = !simPlaying;
+                if (simPlaying && !lyr_SimulasiArmada_4.getVisible()) {
+                    lyr_SimulasiArmada_4.setVisible(true);
+                    if (typeof layerSwitcher !== 'undefined' && layerSwitcher.renderPanel) {
+                        layerSwitcher.renderPanel();
+                    }
+                }
+                simToggleBtn.textContent = simPlaying ? 'Jeda' : 'Putar';
+                simToggleBtn.classList.toggle('is-playing', simPlaying);
+                simToggleBtn.setAttribute('aria-pressed', simPlaying ? 'true' : 'false');
+            });
+
+            var bufferToggleBtn = document.getElementById('buffer-toggle');
+            function syncBufferBtnState() {
+                if (!bufferToggleBtn || typeof lyr_BufferJangkauan_5 === 'undefined') return;
+                var visible = lyr_BufferJangkauan_5.getVisible();
+                bufferToggleBtn.classList.toggle('is-active', visible);
+                bufferToggleBtn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+            }
+            if (bufferToggleBtn && typeof lyr_BufferJangkauan_5 !== 'undefined') {
+                bufferToggleBtn.addEventListener('click', function() {
+                    var next = !lyr_BufferJangkauan_5.getVisible();
+                    lyr_BufferJangkauan_5.setVisible(next);
+                    if (next) lyr_BufferJangkauan_5.changed();
+                    if (typeof layerSwitcher !== 'undefined' && layerSwitcher.renderPanel) {
+                        layerSwitcher.renderPanel();
+                    }
+                });
+                lyr_BufferJangkauan_5.on('change:visible', syncBufferBtnState);
+                syncBufferBtnState();
+            }
+        })();
+        </script>
+    </body>
+</html>
